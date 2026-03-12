@@ -1,20 +1,50 @@
 import { beforeEach, describe, expect, it, vi } from "vitest"
 
 const createSessionMock = vi.fn()
+const getMappingsForCheckoutMock = vi.fn()
 
 vi.mock("@/lib/stripe", () => ({
-  stripe: {
+  getStripe: () => ({
     checkout: {
       sessions: {
         create: createSessionMock,
       },
     },
+  }),
+}))
+
+vi.mock("@/lib/convex", () => ({
+  convexFns: {
+    getMappingsForCheckout: { _name: "getMappingsForCheckout" },
   },
+  convexClient: () => ({
+    query: getMappingsForCheckoutMock,
+  }),
 }))
 
 describe("startCheckoutSession", () => {
   beforeEach(() => {
     vi.clearAllMocks()
+    getMappingsForCheckoutMock.mockResolvedValue([
+      {
+        localProductId: "shadowthorn-gothic-dice",
+        source: "cj",
+        sourceUrl: "https://supplier.example/1",
+        supplierSku: "sku-1",
+        stockQty: 10,
+        stockStatus: "in_stock",
+        isActive: true,
+      },
+      {
+        localProductId: "eye-of-sauron-resin-dice",
+        source: "cj",
+        sourceUrl: "https://supplier.example/2",
+        supplierSku: "sku-2",
+        stockQty: 8,
+        stockStatus: "in_stock",
+        isActive: true,
+      },
+    ])
   })
 
   it("throws when cart is empty", async () => {
@@ -27,7 +57,7 @@ describe("startCheckoutSession", () => {
 
     await expect(
       startCheckoutSession([{ productId: "not-a-real-product", quantity: 1 }], "https://example.com")
-    ).rejects.toThrow('Product with id "not-a-real-product" not found')
+    ).rejects.toThrow('Product "not-a-real-product" is not approved for supplier fulfillment yet.')
   })
 
   it("creates hosted checkout session and returns session id", async () => {
@@ -51,6 +81,7 @@ describe("startCheckoutSession", () => {
             { productId: "shadowthorn-gothic-dice", quantity: 2 },
             { productId: "eye-of-sauron-resin-dice", quantity: 1 },
           ]),
+          d20DiscountPercent: "0",
           source: "arcane-dice-web",
         },
         success_url: "https://example.com/checkout?status=success",
@@ -65,7 +96,7 @@ describe("startCheckoutSession", () => {
               currency: "usd",
               unit_amount: 4999,
               product_data: expect.objectContaining({
-                name: "Shadowthorn Gothic Dice Set",
+                name: "Gothic Dice Set",
               }),
             }),
           }),

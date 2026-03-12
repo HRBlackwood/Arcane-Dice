@@ -1,10 +1,9 @@
 import Link from "next/link"
-import { ExternalLink } from "lucide-react"
 import { markFulfilledAction } from "./actions"
 import { convexClient, convexFns } from "@/lib/convex"
-import { resolveSupplierInfo } from "@/lib/products"
 import { Button } from "@/components/ui/button"
-import { CopyAddressButton } from "@/components/admin/copy-address-button"
+
+export const dynamic = "force-dynamic"
 
 function formatMoney(cents: number, currency: string) {
   return new Intl.NumberFormat("en-US", {
@@ -14,7 +13,6 @@ function formatMoney(cents: number, currency: string) {
 }
 
 type LineItem = {
-  productId: string
   quantity: number
   productName: string
   unitAmount: number
@@ -39,22 +37,15 @@ type Order = {
   }
 }
 
-function formatAddressString(address: Order["shippingAddress"]): string {
-  if (!address) return ""
-  return [
+function ShippingAddress({ address }: { address: Order["shippingAddress"] }) {
+  if (!address) return <p className="text-muted-foreground italic">No address on file</p>
+  const parts = [
     address.line1,
     address.line2,
     [address.city, address.state].filter(Boolean).join(", "),
     address.postalCode,
     address.country,
-  ]
-    .filter(Boolean)
-    .join("\n")
-}
-
-function ShippingAddress({ address }: { address: Order["shippingAddress"] }) {
-  if (!address) return <p className="text-muted-foreground italic">No address on file</p>
-  const parts = formatAddressString(address).split("\n")
+  ].filter(Boolean)
   if (parts.length === 0) return <p className="text-muted-foreground italic">No address on file</p>
   return (
     <div className="space-y-0.5">
@@ -67,7 +58,11 @@ function ShippingAddress({ address }: { address: Order["shippingAddress"] }) {
 
 export default async function FulfillmentQueuePage() {
   const convex = convexClient()
-  const orders: Order[] = await convex.query(convexFns.listPendingFulfillment, {})
+  const [orders, deadJobs, syncRows] = await Promise.all([
+    convex.query(convexFns.listPendingFulfillment, {}),
+    convex.query(convexFns.listDeadLetterJobs, {}),
+    convex.query(convexFns.listSyncStatus, {}),
+  ])
 
   return (
     <main className="min-h-screen p-6 md:p-10">
@@ -81,6 +76,9 @@ export default async function FulfillmentQueuePage() {
           </div>
           <Link href="/">
             <Button variant="outline">Back to storefront</Button>
+          </Link>
+          <Link href="/admin/dropship">
+            <Button variant="outline">Dropship Curation</Button>
           </Link>
         </div>
 
@@ -116,53 +114,22 @@ export default async function FulfillmentQueuePage() {
 
                   {/* Shipping address */}
                   <div className="space-y-1">
-                    <div className="flex items-center justify-between mb-1">
-                      <p className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">Ship To</p>
-                      {order.shippingAddress && (
-                        <CopyAddressButton address={formatAddressString(order.shippingAddress)} />
-                      )}
-                    </div>
+                    <p className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">Ship To</p>
                     <ShippingAddress address={order.shippingAddress} />
                   </div>
                 </div>
 
-                {/* Line items with AliExpress links */}
-                <div className="space-y-2 text-sm border-t pt-3">
+                {/* Line items */}
+                <div className="space-y-1 text-sm border-t pt-3">
                   <p className="text-xs font-semibold uppercase tracking-wide text-muted-foreground mb-2">Items</p>
-                  {order.lineItems.map((item, idx) => {
-                    const { url: supplierUrl, variantNote } = resolveSupplierInfo(item.productId)
-                    return (
-                      <div key={idx} className="flex flex-wrap items-center justify-between gap-2">
-                        <span className="flex-1">{item.quantity} × {item.productName}</span>
-                        <span className="text-muted-foreground shrink-0">
-                          {formatMoney(item.unitAmount * item.quantity, item.currency)}
-                        </span>
-                        <div className="flex items-center gap-2 shrink-0">
-                          {variantNote && (
-                            <span className="text-xs text-muted-foreground bg-muted px-2 py-1 rounded-md">
-                              {variantNote}
-                            </span>
-                          )}
-                          {supplierUrl ? (
-                            <a
-                              href={supplierUrl}
-                              target="_blank"
-                              rel="noopener noreferrer"
-                              className="inline-flex items-center gap-1 text-xs font-medium px-2.5 py-1 rounded-md bg-orange-500/10 text-orange-600 hover:bg-orange-500/20 transition-colors"
-                            >
-                              <ExternalLink className="h-3 w-3" />
-                              Order on AliExpress
-                            </a>
-                          ) : (
-                            <span className="inline-flex items-center gap-1 text-xs px-2.5 py-1 rounded-md bg-muted text-muted-foreground cursor-not-allowed">
-                              <ExternalLink className="h-3 w-3" />
-                              No supplier link
-                            </span>
-                          )}
-                        </div>
-                      </div>
-                    )
-                  })}
+                  {order.lineItems.map((item, idx) => (
+                    <div key={idx} className="flex justify-between">
+                      <span>{item.quantity} × {item.productName}</span>
+                      <span className="text-muted-foreground">
+                        {formatMoney(item.unitAmount * item.quantity, item.currency)}
+                      </span>
+                    </div>
+                  ))}
                 </div>
 
                 {/* Fulfillment form */}
@@ -196,6 +163,49 @@ export default async function FulfillmentQueuePage() {
             ))}
           </div>
         )}
+
+        <div className="rounded-xl border p-5 space-y-3">
+          <h2 className="text-lg font-bold">Supplier Sync Health</h2>
+          {syncRows.length === 0 ? (
+            <p className="text-sm text-muted-foreground">No sync runs recorded yet.</p>
+          ) : (
+            <div className="space-y-2">
+              {syncRows.map((row) => (
+                <div key={row._id} className="rounded-md border p-3 text-sm">
+                  <p className="font-medium">{row.jobKey}</p>
+                  <p className="text-muted-foreground">
+                    Last run: {new Date(row.lastRunAt).toLocaleString()}
+                    {row.lastSuccessAt ? ` · Last success: ${new Date(row.lastSuccessAt).toLocaleString()}` : ""}
+                  </p>
+                  {row.lastError ? (
+                    <p className="text-destructive text-xs mt-1 break-all">{row.lastError}</p>
+                  ) : null}
+                </div>
+              ))}
+            </div>
+          )}
+        </div>
+
+        <div className="rounded-xl border p-5 space-y-3">
+          <h2 className="text-lg font-bold">Dead-Letter Fulfillment Jobs</h2>
+          {deadJobs.length === 0 ? (
+            <p className="text-sm text-muted-foreground">No dead-lettered jobs.</p>
+          ) : (
+            <div className="space-y-2">
+              {deadJobs.map((job) => (
+                <div key={job._id} className="rounded-md border p-3 text-sm">
+                  <p className="font-medium">Order ID: {job.orderId}</p>
+                  <p className="text-muted-foreground">
+                    Attempts: {job.attemptCount} · Last update: {new Date(job.updatedAt).toLocaleString()}
+                  </p>
+                  {job.lastError ? (
+                    <p className="text-destructive text-xs mt-1 break-all">{job.lastError}</p>
+                  ) : null}
+                </div>
+              ))}
+            </div>
+          )}
+        </div>
       </div>
     </main>
   )

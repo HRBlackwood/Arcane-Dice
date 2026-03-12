@@ -1,6 +1,6 @@
 "use client"
 
-import { useState } from "react"
+import { useEffect, useMemo, useState } from "react"
 import Link from "next/link"
 import { ShoppingCart, Minus, Plus, ArrowLeft, Check, Package, Shield, Truck } from "lucide-react"
 import { Button } from "@/components/ui/button"
@@ -21,18 +21,47 @@ export function ProductDetailClient({ product, initialVariantId }: ProductDetail
   const [added, setAdded] = useState(false)
   const { addItem } = useCart()
 
-  const [selectedVariant, setSelectedVariant] = useState<ProductVariant | null>(
-    initialVariantId
-      ? (product.variants?.find((v) => v.id === initialVariantId) ?? null)
+  const showOriginalStyleOption = false
+  const fallbackVariantId =
+    !showOriginalStyleOption && product.variants && product.variants.length > 0
+      ? product.variants[0].id
       : null
+
+  const [selectedVariantId, setSelectedVariantId] = useState<string | null>(
+    initialVariantId ?? fallbackVariantId
   )
+  const selectedVariant: ProductVariant | null = useMemo(
+    () =>
+      selectedVariantId
+        ? (product.variants?.find((v) => v.id === selectedVariantId) ?? null)
+        : null,
+    [product.variants, selectedVariantId]
+  )
+
+  useEffect(() => {
+    setSelectedVariantId(initialVariantId ?? fallbackVariantId)
+  }, [product.id, initialVariantId, fallbackVariantId])
 
   const displayImages = selectedVariant ? selectedVariant.images : product.images
   const displayTag = selectedVariant !== null ? (selectedVariant.tag ?? null) : product.tag
-  const displayDescription = selectedVariant?.description ?? product.description
+  const displayDescription = product.description
   const displayMaterial = selectedVariant?.material ?? product.material
   const displayFeatures = selectedVariant?.features ?? product.features
   const displayPrice = selectedVariant?.priceInCents ?? product.priceInCents
+  const allProductImages = useMemo(
+    () =>
+      product.variants && product.variants.length > 0
+        ? Array.from(
+            new Set([
+              ...product.variants[0].images,
+              ...product.variants.slice(1).flatMap((variant) =>
+                variant.images[0] ? [variant.images[0]] : []
+              ),
+            ])
+          )
+        : Array.from(new Set(product.images)),
+    [product.images, product.variants]
+  )
 
   const handleAdd = () => {
     const cartProduct = selectedVariant
@@ -104,39 +133,42 @@ export function ProductDetailClient({ product, initialVariantId }: ProductDetail
                   <p className="text-sm font-medium text-foreground mb-3">
                     Style:{" "}
                     <span className="text-primary font-semibold">
-                      {selectedVariant ? selectedVariant.name : "Original"}
+                      {selectedVariant
+                        ? selectedVariant.name
+                        : (showOriginalStyleOption ? "Original" : (product.variants?.[0]?.name ?? "Style"))}
                     </span>
                   </p>
                   <div className="flex flex-wrap gap-3">
-                    {/* Original option */}
-                    <button
-                      onClick={() => setSelectedVariant(null)}
-                      className={`flex flex-col items-center gap-1.5 group`}
-                      aria-label="Original"
-                    >
-                      <div className={`w-16 h-16 rounded-lg overflow-hidden border-2 transition-all ${
-                        selectedVariant === null
-                          ? "border-primary ring-2 ring-primary/30"
-                          : "border-border hover:border-primary/50"
-                      }`}>
-                        <img
-                          src={product.images[0]}
-                          alt="Original"
-                          className="w-full h-full object-cover"
-                        />
-                      </div>
-                      <span className={`text-xs font-medium ${
-                        selectedVariant === null ? "text-primary" : "text-muted-foreground"
-                      }`}>
-                        Original
-                      </span>
-                    </button>
+                    {showOriginalStyleOption && (
+                      <button
+                        onClick={() => setSelectedVariantId(null)}
+                        className={`flex flex-col items-center gap-1.5 group`}
+                        aria-label="Original"
+                      >
+                        <div className={`w-16 h-16 rounded-lg overflow-hidden border-2 transition-all ${
+                          selectedVariant === null
+                            ? "border-primary ring-2 ring-primary/30"
+                            : "border-border hover:border-primary/50"
+                        }`}>
+                          <img
+                            src={product.images[0]}
+                            alt="Original"
+                            className="w-full h-full object-cover"
+                          />
+                        </div>
+                        <span className={`text-xs font-medium ${
+                          selectedVariant === null ? "text-primary" : "text-muted-foreground"
+                        }`}>
+                          Original
+                        </span>
+                      </button>
+                    )}
 
                     {/* Variant options */}
                     {product.variants.map((variant) => (
                       <button
                         key={variant.id}
-                        onClick={() => setSelectedVariant(variant)}
+                        onClick={() => setSelectedVariantId(variant.id)}
                         className={`flex flex-col items-center gap-1.5 group`}
                         aria-label={variant.name}
                       >
@@ -177,6 +209,24 @@ export function ProductDetailClient({ product, initialVariantId }: ProductDetail
                 <p className="text-sm font-medium text-foreground mb-1">Set Includes:</p>
                 <p className="text-sm text-muted-foreground">{product.includes}</p>
               </div>
+
+              {/* Product photo catalog */}
+              {allProductImages.length > 0 && (
+                <div className="mt-4 p-4 rounded-lg bg-secondary/50 border border-border">
+                  <p className="text-sm font-medium text-foreground mb-3">Photo Catalog</p>
+                  <div className="grid grid-cols-4 sm:grid-cols-5 gap-2">
+                    {allProductImages.map((image, index) => (
+                      <div key={image} className="aspect-square overflow-hidden rounded-md border border-border">
+                        <img
+                          src={image}
+                          alt={`${product.name} catalog image ${index + 1}`}
+                          className="h-full w-full object-cover"
+                        />
+                      </div>
+                    ))}
+                  </div>
+                </div>
+              )}
 
               {/* Material */}
               <p className="text-sm text-muted-foreground mt-4">

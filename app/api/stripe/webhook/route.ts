@@ -1,9 +1,10 @@
 import { NextResponse } from "next/server"
 import Stripe from "stripe"
-import { stripe } from "@/lib/stripe"
+import { getStripe } from "@/lib/stripe"
 import { convexClient, convexFns } from "@/lib/convex"
 import { normalizeCheckoutToOrderPayload } from "@/lib/stripe-order"
 import { sendOrderConfirmationEmail } from "@/lib/email"
+import { processQueuedSupplierJobs } from "@/lib/supplier-fulfillment"
 
 function getWebhookSecret() {
   const secret = process.env.STRIPE_WEBHOOK_SECRET
@@ -14,6 +15,7 @@ function getWebhookSecret() {
 }
 
 export async function POST(request: Request) {
+  const stripe = getStripe()
   const signature = request.headers.get("stripe-signature")
   if (!signature) {
     return NextResponse.json(
@@ -65,6 +67,17 @@ export async function POST(request: Request) {
     convexFns.createOrderFromCheckoutEvent,
     payload
   )
+
+  await convex.mutation(convexFns.enqueueFulfillmentJob, {
+    orderId: createdOrder.orderId,
+    stripeEventId: event.id,
+  })
+
+  try {
+    await processQueuedSupplierJobs(5)
+  } catch (error) {
+    console.error("Supplier fulfillment processing failed", error)
+  }
 
   await convex.mutation(convexFns.completeEventProcessing, {
     eventId: event.id,

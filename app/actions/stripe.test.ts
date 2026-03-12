@@ -17,6 +17,7 @@ vi.mock("@/lib/convex", () => ({
   convexFns: {
     getMappingsForCheckout: { _name: "getMappingsForCheckout" },
   },
+  isConvexConfigured: () => true,
   convexClient: () => ({
     query: getMappingsForCheckoutMock,
   }),

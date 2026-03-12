@@ -2,7 +2,7 @@
 
 import { getStripe } from "@/lib/stripe"
 import { resolveProductForCheckout } from "@/lib/products"
-import { convexClient, convexFns } from "@/lib/convex"
+import { convexClient, convexFns, isConvexConfigured } from "@/lib/convex"
 
 interface CartLineItem {
   productId: string
@@ -25,6 +25,10 @@ export async function startCheckoutSession(
   const safeDiscountPercent = Number.isFinite(discountPercent)
     ? Math.min(20, Math.max(0, Math.floor(discountPercent)))
     : 0
+
+  if (!isConvexConfigured()) {
+    throw new Error("Checkout is not configured yet. Add NEXT_PUBLIC_CONVEX_URL to continue.")
+  }
 
   const uniqueProductIds = Array.from(new Set(lineItems.map((item) => item.productId)))
   const convex = convexClient()

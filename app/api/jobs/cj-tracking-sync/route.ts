@@ -1,22 +1,23 @@
 import { NextResponse } from "next/server"
 import { syncSupplierTracking } from "@/lib/supplier-fulfillment"
+import { isConvexConfigured } from "@/lib/convex"
 
 function authorize(request: Request) {
   const expected = process.env.JOB_RUNNER_SECRET
   if (!expected) return true
   const provided = request.headers.get("x-job-secret")
-  // #region agent log
-  fetch('http://127.0.0.1:7648/ingest/d1a6dcb4-be14-4c1b-8ea0-c69b7b07ec7c',{method:'POST',headers:{'Content-Type':'application/json','X-Debug-Session-Id':'b472e6'},body:JSON.stringify({sessionId:'b472e6',runId:'pre-fix',hypothesisId:'H2',location:'app/api/jobs/cj-tracking-sync/route.ts:9',message:'tracking auth check',data:{hasJobSecret:Boolean(expected),hasProvidedHeader:Boolean(provided)},timestamp:Date.now()})}).catch(()=>{});
-  // #endregion
   return provided === expected
 }
 
 export async function POST(request: Request) {
-  // #region agent log
-  fetch('http://127.0.0.1:7648/ingest/d1a6dcb4-be14-4c1b-8ea0-c69b7b07ec7c',{method:'POST',headers:{'Content-Type':'application/json','X-Debug-Session-Id':'b472e6'},body:JSON.stringify({sessionId:'b472e6',runId:'pre-fix',hypothesisId:'H3',location:'app/api/jobs/cj-tracking-sync/route.ts:14',message:'tracking route entered',data:{hasConvexUrl:Boolean(process.env.NEXT_PUBLIC_CONVEX_URL)},timestamp:Date.now()})}).catch(()=>{});
-  // #endregion
   if (!authorize(request)) {
     return NextResponse.json({ error: "Unauthorized" }, { status: 401 })
+  }
+  if (!isConvexConfigured()) {
+    return NextResponse.json(
+      { error: "Convex is not configured. Set NEXT_PUBLIC_CONVEX_URL first." },
+      { status: 503 }
+    )
   }
 
   try {

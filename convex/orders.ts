@@ -205,3 +205,26 @@ export const markOrderCancelled = mutation({
     return null
   },
 })
+
+export const getOrderForShipmentEmail = query({
+  args: {
+    orderId: v.id("orders"),
+  },
+  returns: v.union(
+    v.object({
+      orderNumber: v.string(),
+      customerEmail: v.string(),
+      shippingAddress: shippingAddressValidator,
+    }),
+    v.null()
+  ),
+  handler: async (ctx, args) => {
+    const row = await ctx.db.get(args.orderId)
+    if (!row) return null
+    return {
+      orderNumber: row.orderNumber,
+      customerEmail: row.customerEmail,
+      shippingAddress: row.shippingAddress,
+    }
+  },
+})

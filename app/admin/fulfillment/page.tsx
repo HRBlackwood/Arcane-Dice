@@ -58,7 +58,11 @@ function ShippingAddress({ address }: { address: Order["shippingAddress"] }) {
 
 export default async function FulfillmentQueuePage() {
   const convex = convexClient()
-  const orders: Order[] = await convex.query(convexFns.listPendingFulfillment, {})
+  const [orders, deadJobs, syncRows] = await Promise.all([
+    convex.query(convexFns.listPendingFulfillment, {}),
+    convex.query(convexFns.listDeadLetterJobs, {}),
+    convex.query(convexFns.listSyncStatus, {}),
+  ])
 
   return (
     <main className="min-h-screen p-6 md:p-10">
@@ -72,6 +76,9 @@ export default async function FulfillmentQueuePage() {
           </div>
           <Link href="/">
             <Button variant="outline">Back to storefront</Button>
+          </Link>
+          <Link href="/admin/dropship">
+            <Button variant="outline">Dropship Curation</Button>
           </Link>
         </div>
 
@@ -156,6 +163,49 @@ export default async function FulfillmentQueuePage() {
             ))}
           </div>
         )}
+
+        <div className="rounded-xl border p-5 space-y-3">
+          <h2 className="text-lg font-bold">Supplier Sync Health</h2>
+          {syncRows.length === 0 ? (
+            <p className="text-sm text-muted-foreground">No sync runs recorded yet.</p>
+          ) : (
+            <div className="space-y-2">
+              {syncRows.map((row) => (
+                <div key={row._id} className="rounded-md border p-3 text-sm">
+                  <p className="font-medium">{row.jobKey}</p>
+                  <p className="text-muted-foreground">
+                    Last run: {new Date(row.lastRunAt).toLocaleString()}
+                    {row.lastSuccessAt ? ` · Last success: ${new Date(row.lastSuccessAt).toLocaleString()}` : ""}
+                  </p>
+                  {row.lastError ? (
+                    <p className="text-destructive text-xs mt-1 break-all">{row.lastError}</p>
+                  ) : null}
+                </div>
+              ))}
+            </div>
+          )}
+        </div>
+
+        <div className="rounded-xl border p-5 space-y-3">
+          <h2 className="text-lg font-bold">Dead-Letter Fulfillment Jobs</h2>
+          {deadJobs.length === 0 ? (
+            <p className="text-sm text-muted-foreground">No dead-lettered jobs.</p>
+          ) : (
+            <div className="space-y-2">
+              {deadJobs.map((job) => (
+                <div key={job._id} className="rounded-md border p-3 text-sm">
+                  <p className="font-medium">Order ID: {job.orderId}</p>
+                  <p className="text-muted-foreground">
+                    Attempts: {job.attemptCount} · Last update: {new Date(job.updatedAt).toLocaleString()}
+                  </p>
+                  {job.lastError ? (
+                    <p className="text-destructive text-xs mt-1 break-all">{job.lastError}</p>
+                  ) : null}
+                </div>
+              ))}
+            </div>
+          )}
+        </div>
       </div>
     </main>
   )

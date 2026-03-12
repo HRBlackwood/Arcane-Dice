@@ -12,9 +12,31 @@ import { formatPrice } from "@/lib/products"
 import { loadStripe } from "@stripe/stripe-js"
 import { startCheckoutSession } from "@/app/actions/stripe"
 
-const stripePromise = loadStripe(
-  process.env.NEXT_PUBLIC_STRIPE_PUBLISHABLE_KEY!
-)
+const stripePublishableKey = process.env.NEXT_PUBLIC_STRIPE_PUBLISHABLE_KEY
+
+// #region agent log
+fetch('http://127.0.0.1:7648/ingest/d1a6dcb4-be14-4c1b-8ea0-c69b7b07ec7c',{method:'POST',headers:{'Content-Type':'application/json','X-Debug-Session-Id':'b472e6'},body:JSON.stringify({sessionId:'b472e6',runId:'pre-fix',hypothesisId:'H1',location:'app/cart/page.tsx:18',message:'cart module stripe key snapshot',data:{hasKey:Boolean(stripePublishableKey),keyType:typeof stripePublishableKey,keyPrefix:stripePublishableKey?.slice(0,7) ?? null},timestamp:Date.now()})}).catch(()=>{});
+// #endregion
+
+const stripePromise = (() => {
+  try {
+    // #region agent log
+    fetch('http://127.0.0.1:7648/ingest/d1a6dcb4-be14-4c1b-8ea0-c69b7b07ec7c',{method:'POST',headers:{'Content-Type':'application/json','X-Debug-Session-Id':'b472e6'},body:JSON.stringify({sessionId:'b472e6',runId:'pre-fix',hypothesisId:'H2',location:'app/cart/page.tsx:24',message:'calling loadStripe in cart module',data:{hasKey:Boolean(stripePublishableKey)},timestamp:Date.now()})}).catch(()=>{});
+    // #endregion
+    if (!stripePublishableKey) {
+      // #region agent log
+      fetch('http://127.0.0.1:7648/ingest/d1a6dcb4-be14-4c1b-8ea0-c69b7b07ec7c',{method:'POST',headers:{'Content-Type':'application/json','X-Debug-Session-Id':'b472e6'},body:JSON.stringify({sessionId:'b472e6',runId:'post-fix',hypothesisId:'H5',location:'app/cart/page.tsx:27',message:'missing publishable key, skipping loadStripe',data:{hasKey:false},timestamp:Date.now()})}).catch(()=>{});
+      // #endregion
+      return Promise.resolve(null)
+    }
+    return loadStripe(stripePublishableKey)
+  } catch (error) {
+    // #region agent log
+    fetch('http://127.0.0.1:7648/ingest/d1a6dcb4-be14-4c1b-8ea0-c69b7b07ec7c',{method:'POST',headers:{'Content-Type':'application/json','X-Debug-Session-Id':'b472e6'},body:JSON.stringify({sessionId:'b472e6',runId:'pre-fix',hypothesisId:'H4',location:'app/cart/page.tsx:29',message:'loadStripe threw synchronously',data:{errorName:error instanceof Error ? error.name : typeof error,errorMessage:error instanceof Error ? error.message : String(error)},timestamp:Date.now()})}).catch(()=>{});
+    // #endregion
+    throw error
+  }
+})()
 
 const WEIGHTED_D20_RESULTS = [
   1, 2, 3, 4, 5, 6, 7, 8, 9,
@@ -97,6 +119,9 @@ export default function CartPage() {
   }
 
   async function handleProceedToCheckout() {
+    // #region agent log
+    fetch('http://127.0.0.1:7648/ingest/d1a6dcb4-be14-4c1b-8ea0-c69b7b07ec7c',{method:'POST',headers:{'Content-Type':'application/json','X-Debug-Session-Id':'b472e6'},body:JSON.stringify({sessionId:'b472e6',runId:'pre-fix',hypothesisId:'H3',location:'app/cart/page.tsx:117',message:'checkout handler entered',data:{itemCount:items.length},timestamp:Date.now()})}).catch(()=>{});
+    // #endregion
     setCheckoutError("")
     setIsRedirecting(true)
 

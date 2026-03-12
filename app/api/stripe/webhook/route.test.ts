@@ -5,9 +5,10 @@ const listLineItemsMock = vi.fn()
 const retrieveSessionMock = vi.fn()
 const mutationMock = vi.fn()
 const sendOrderConfirmationEmailMock = vi.fn()
+const processQueuedSupplierJobsMock = vi.fn()
 
 vi.mock("@/lib/stripe", () => ({
-  stripe: {
+  getStripe: () => ({
     webhooks: {
       constructEvent: constructEventMock,
     },
@@ -17,7 +18,7 @@ vi.mock("@/lib/stripe", () => ({
         retrieve: retrieveSessionMock,
       },
     },
-  },
+  }),
 }))
 
 vi.mock("@/lib/convex", () => ({
@@ -35,10 +36,15 @@ vi.mock("@/lib/email", () => ({
   sendOrderConfirmationEmail: sendOrderConfirmationEmailMock,
 }))
 
+vi.mock("@/lib/supplier-fulfillment", () => ({
+  processQueuedSupplierJobs: processQueuedSupplierJobsMock,
+}))
+
 describe("stripe webhook route", () => {
   beforeEach(() => {
     vi.clearAllMocks()
     process.env.STRIPE_WEBHOOK_SECRET = "whsec_test_123"
+    processQueuedSupplierJobsMock.mockResolvedValue({ processed: 1 })
   })
 
   it("persists new completed checkout and sends confirmation email", async () => {
@@ -92,6 +98,7 @@ describe("stripe webhook route", () => {
     mutationMock
       .mockResolvedValueOnce({ alreadyProcessed: false })
       .mockResolvedValueOnce({ orderId: "order_1", orderNumber: "ARC-20260302-1111" })
+      .mockResolvedValueOnce({ jobId: "job_1", created: true })
       .mockResolvedValueOnce(null)
 
     const req = new Request("http://localhost/api/stripe/webhook", {
@@ -105,8 +112,9 @@ describe("stripe webhook route", () => {
 
     expect(res.status).toBe(200)
     expect(body.received).toBe(true)
-    expect(mutationMock).toHaveBeenCalledTimes(3)
+    expect(mutationMock).toHaveBeenCalledTimes(4)
     expect(sendOrderConfirmationEmailMock).toHaveBeenCalledTimes(1)
+    expect(processQueuedSupplierJobsMock).toHaveBeenCalledTimes(1)
   })
 
   it("short-circuits duplicate webhook events", async () => {
